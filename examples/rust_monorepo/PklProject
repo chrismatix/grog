@@ -1,0 +1,7 @@
+amends "pkl:Project"
+
+dependencies {
+  ["grog"] {
+    uri = "package://grog.build/releases/v0.46.0/grog@0.46.0"
+  }
+}
