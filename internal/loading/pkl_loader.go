@@ -24,8 +24,8 @@ type PklLoader struct {
 	evaluatorOnce sync.Once
 }
 
-func (pl *PklLoader) Matches(fileName string) bool {
-	return fileName == "BUILD.pkl"
+func (*PklLoader) Matches(fileName string) bool {
+	return isPackageFileFormat(fileName, pklPackageFile)
 }
 
 // getEvaluator lazily loads and caches the evaluator.
@@ -67,6 +67,16 @@ func withEnv(envVars map[string]string) func(*pkl.EvaluatorOptions) {
 
 // Load reads the file at the specified filePath and unmarshals its content into a model.Package.
 func (pl *PklLoader) Load(ctx context.Context, filePath string) (PackageDTO, bool, error) {
+	return pl.evaluateSource(ctx, filePath, pklFileSource(filePath))
+}
+
+func (pl *PklLoader) loadSource(ctx context.Context, filePath string, source []byte) (PackageDTO, bool, error) {
+	moduleSource := pklFileSource(filePath)
+	moduleSource.Contents = string(source)
+	return pl.evaluateSource(ctx, filePath, moduleSource)
+}
+
+func (pl *PklLoader) evaluateSource(ctx context.Context, filePath string, moduleSource *pkl.ModuleSource) (PackageDTO, bool, error) {
 	var pkg PackageDTO
 
 	evaluator, err := pl.getEvaluator(ctx)
@@ -84,7 +94,7 @@ func (pl *PklLoader) Load(ctx context.Context, filePath string) (PackageDTO, boo
 				evalErr = fmt.Errorf("panic occurred while evaluating module: %v", r)
 			}
 		}()
-		evalErr = evaluator.EvaluateModule(ctx, pklFileSource(filePath), &pkg)
+		evalErr = evaluator.EvaluateModule(ctx, moduleSource, &pkg)
 	}()
 
 	if evalErr != nil {

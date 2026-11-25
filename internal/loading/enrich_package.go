@@ -12,7 +12,6 @@ import (
 	"github.com/chrismatix/grog/internal/console"
 	"github.com/chrismatix/grog/internal/label"
 	"github.com/chrismatix/grog/internal/model"
-	"github.com/chrismatix/grog/internal/output"
 	"github.com/chrismatix/grog/internal/resolvers"
 
 	"github.com/bmatcuk/doublestar/v4"
@@ -24,6 +23,9 @@ import (
 // - applies any defaults
 // - parses the deps into target labels.
 func getEnrichedPackage(loadContext context.Context, logger *console.Logger, packagePath string, pkg PackageDTO) (*model.Package, error) {
+	if operationError := ValidatePackageRequiredFields(pkg); operationError != nil {
+		return nil, operationError
+	}
 	targets := make(map[label.TargetLabel]*model.Target)
 	aliases := make(map[label.TargetLabel]*model.Alias)
 	absolutePackagePath := config.GetPathAbsoluteToWorkspaceRoot(packagePath)
@@ -107,29 +109,14 @@ func enrichTarget(
 		return nil, fmt.Errorf("failed to resolve inputs for target %s: %w", targetLabel, err)
 	}
 
-	parsedOutputs, err := output.ParseOutputs(target.Outputs)
+	parsedOutputs, parsedBinOutput, err := parseTargetOutputs(target, targetLabel.String())
 	if err != nil {
-		return nil, fmt.Errorf("failed to parse outputs for target %s: %w", targetLabel, err)
+		return nil, err
 	}
 
-	parsedBinOutput := model.Output{}
-	if target.BinOutput != "" {
-		parsedBinOutput, err = output.ParseOutput(target.BinOutput)
-		if err != nil {
-			return nil, fmt.Errorf("failed to parse bin output for target %s: %w", targetLabel, err)
-		}
-		if !parsedBinOutput.IsFile() {
-			return nil, fmt.Errorf("bin output %s for target %s must be of type file",
-				target.BinOutput, targetLabel)
-		}
-	}
-
-	var timeout time.Duration
-	if target.Timeout != "" {
-		timeout, err = time.ParseDuration(target.Timeout)
-		if err != nil {
-			return nil, fmt.Errorf("failed to parse timeout for target %s: %w", targetLabel, err)
-		}
+	timeout, err := parseBuildTimeout(targetDeclarationKind, targetLabel.String(), target.Timeout)
+	if err != nil {
+		return nil, err
 	}
 
 	// Determine the platforms to use
@@ -209,13 +196,9 @@ func enrichResources(
 			return nil, fmt.Errorf("resource %s must define an up command (package file %s)", resourceLabel, pkg.SourceFilePath)
 		}
 
-		var resourceTimeout time.Duration
-		if resource.Timeout != "" {
-			var err error
-			resourceTimeout, err = time.ParseDuration(resource.Timeout)
-			if err != nil {
-				return nil, fmt.Errorf("failed to parse timeout for resource %s: %w", resourceLabel, err)
-			}
+		resourceTimeout, err := parseBuildTimeout(resourceDeclarationKind, resourceLabel.String(), resource.Timeout)
+		if err != nil {
+			return nil, err
 		}
 
 		resources[resourceLabel] = &model.Resource{
