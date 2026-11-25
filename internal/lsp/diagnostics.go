@@ -414,17 +414,15 @@ func yamlSemanticDiagnostics(text string, root *yaml.Node) []diagnostic {
 	}
 	diagnostics := []diagnostic{}
 	declarations := []namedDeclaration{}
-	declarationKinds := yamlDeclarationKinds()
-	for index := 0; index+1 < len(root.Content); index += 2 {
-		key := root.Content[index]
-		rawValue := root.Content[index+1]
-		value := yamlDereferenceAlias(rawValue)
-		kind, isDeclarationList := declarationKinds[key.Value]
-		if !isDeclarationList {
+	for _, schema := range loading.BuildDeclarationSchemas("yaml") {
+		kind := schema.Kind
+		rawValue := yamlMappingValue(root, schema.Collection)
+		if rawValue == nil {
 			continue
 		}
+		value := yamlDereferenceAlias(rawValue)
 		if value == nil || value.Kind != yaml.SequenceNode {
-			diagnostics = append(diagnostics, yamlNodeDiagnostic(text, rawValue, fmt.Sprintf("%s must be a list", key.Value)))
+			diagnostics = append(diagnostics, yamlNodeDiagnostic(text, rawValue, fmt.Sprintf("%s must be a list", schema.Collection)))
 			continue
 		}
 		for _, item := range value.Content {

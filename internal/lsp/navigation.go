@@ -68,25 +68,7 @@ func (server *server) labelDefinition(currentPath string, targetLabel string) an
 		return nil
 	}
 	directory := filepath.Join(workspaceRoot, filepath.FromSlash(parsedLabel.Package))
-	includeHidden := loading.WorkspaceIncludesHidden(workspaceRoot)
-	fileNames := []string{}
-	if filepath.Clean(directory) == filepath.Clean(filepath.Dir(currentPath)) && (includeHidden || !isHiddenWorkspacePath(workspaceRoot, currentPath)) {
-		fileNames = append(fileNames, filepath.Base(currentPath))
-	}
-	entries, operationError := os.ReadDir(directory)
-	if operationError == nil {
-		for _, entry := range entries {
-			fileName := entry.Name()
-			definitionPath := filepath.Join(directory, fileName)
-			if entry.IsDir() || !isSupportedBuildFile(fileName) || slices.Contains(fileNames, fileName) {
-				continue
-			}
-			if !includeHidden && isHiddenWorkspacePath(workspaceRoot, definitionPath) {
-				continue
-			}
-			fileNames = append(fileNames, fileName)
-		}
-	}
+	fileNames := server.packageFileNames(workspaceRoot, directory, currentPath)
 	for _, fileName := range fileNames {
 		definitionPath := filepath.Join(directory, fileName)
 		definitionURI := pathToURI(definitionPath)
@@ -104,6 +86,35 @@ func (server *server) labelDefinition(currentPath string, targetLabel string) an
 		}
 	}
 	return nil
+}
+
+// packageFileNames lists build files in directory from the current file, open buffers
+// (which may not exist on disk yet) and the file system, in that order.
+func (server *server) packageFileNames(workspaceRoot string, directory string, currentPath string) []string {
+	candidatePaths := []string{currentPath}
+	for documentURI := range server.documents {
+		candidatePaths = append(candidatePaths, uriPath(documentURI))
+	}
+	if entries, operationError := os.ReadDir(directory); operationError == nil {
+		for _, entry := range entries {
+			if !entry.IsDir() {
+				candidatePaths = append(candidatePaths, filepath.Join(directory, entry.Name()))
+			}
+		}
+	}
+	includeHidden := loading.WorkspaceIncludesHidden(workspaceRoot)
+	fileNames := []string{}
+	for _, candidatePath := range candidatePaths {
+		fileName := filepath.Base(candidatePath)
+		if filepath.Clean(filepath.Dir(candidatePath)) != filepath.Clean(directory) || !isSupportedBuildFile(fileName) || slices.Contains(fileNames, fileName) {
+			continue
+		}
+		if !includeHidden && isHiddenWorkspacePath(workspaceRoot, candidatePath) {
+			continue
+		}
+		fileNames = append(fileNames, fileName)
+	}
+	return fileNames
 }
 
 func labelAt(text string, textPosition position) string {
@@ -346,21 +357,15 @@ func declarationsForFile(fileName string, text string) []namedDeclaration {
 		root = *root.Content[0]
 	}
 	declarations := []namedDeclaration{}
-	declarationKinds := yamlDeclarationKinds()
-	if root.Kind != yaml.MappingNode {
-		return declarations
-	}
-	for index := 0; index+1 < len(root.Content); index += 2 {
-		key := root.Content[index]
-		value := yamlDereferenceAlias(root.Content[index+1])
-		kind, isDeclarationList := declarationKinds[key.Value]
-		if !isDeclarationList || value == nil || value.Kind != yaml.SequenceNode {
+	for _, schema := range loading.BuildDeclarationSchemas("yaml") {
+		value := yamlDereferenceAlias(yamlMappingValue(&root, schema.Collection))
+		if value == nil || value.Kind != yaml.SequenceNode {
 			continue
 		}
 		for _, item := range value.Content {
 			nameNode := yamlDereferenceAlias(yamlMappingValue(item, "name"))
 			if nameNode != nil && nameNode.Value != "" {
-				declarations = append(declarations, namedDeclaration{kind: kind, name: nameNode.Value, rangeValue: yamlNodeRange(text, nameNode)})
+				declarations = append(declarations, namedDeclaration{kind: schema.Kind, name: nameNode.Value, rangeValue: yamlNodeRange(text, nameNode)})
 			}
 		}
 	}
@@ -424,7 +429,7 @@ func isSupportedBuildFile(fileName string) bool {
 	return loading.IsPackageFile(fileName)
 }
 
-func watchedFileRegistrations() []map[string]any {
+func watchedFileRegistrations(relativePatterns bool) []map[string]any {
 	patterns := []string{"**/grog*.toml"}
 	for _, pattern := range loading.PackageFilePatterns() {
 		patterns = append(patterns, "**/"+pattern)
@@ -440,7 +445,12 @@ func watchedFileRegistrations() []map[string]any {
 		if !filepath.IsAbs(environmentFilePath) {
 			environmentFilePath = filepath.Join(config.Global.WorkspaceRoot, environmentFilePath)
 		}
-		pattern := map[string]any{"baseUri": pathToURI(filepath.Dir(environmentFilePath)), "pattern": filepath.Base(environmentFilePath)}
+		// String globs are workspace-relative, so without RelativePattern support an env file
+		// outside the workspace goes unwatched; the change handler filters by exact path.
+		var pattern any = "**/" + filepath.Base(environmentFilePath)
+		if relativePatterns {
+			pattern = map[string]any{"baseUri": pathToURI(filepath.Dir(environmentFilePath)), "pattern": filepath.Base(environmentFilePath)}
+		}
 		registrations = append(registrations, map[string]any{"globPattern": pattern, "kind": 7})
 	}
 	return registrations

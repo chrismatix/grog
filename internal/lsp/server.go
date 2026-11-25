@@ -29,7 +29,9 @@ type server struct {
 	documents       map[string]string
 	workspaceLabels map[string][]indexedLabel
 	watchFiles      bool
-	shutdown        bool
+	// relativePatterns records whether the client accepts LSP RelativePattern watchers.
+	relativePatterns bool
+	shutdown         bool
 }
 
 type message struct {
@@ -115,6 +117,7 @@ func (server *server) handle(request message) error {
 		var params initializeParams
 		_ = json.Unmarshal(request.Params, &params)
 		server.watchFiles = params.Capabilities.Workspace.DidChangeWatchedFiles.DynamicRegistration
+		server.relativePatterns = params.Capabilities.Workspace.DidChangeWatchedFiles.RelativePatternSupport
 		return server.respond(request.ID, map[string]any{
 			"serverInfo": map[string]any{"name": "grog"},
 			"capabilities": map[string]any{
@@ -290,7 +293,7 @@ func (server *server) registerWatchedFiles(requestID string) error {
 		"id":      requestID,
 		"method":  "client/registerCapability",
 		"params": map[string]any{"registrations": []map[string]any{{
-			"id": "grog-watch-files", "method": "workspace/didChangeWatchedFiles", "registerOptions": map[string]any{"watchers": watchedFileRegistrations()},
+			"id": "grog-watch-files", "method": "workspace/didChangeWatchedFiles", "registerOptions": map[string]any{"watchers": watchedFileRegistrations(server.relativePatterns)},
 		}}},
 	})
 }
@@ -341,7 +344,8 @@ type initializeParams struct {
 	Capabilities struct {
 		Workspace struct {
 			DidChangeWatchedFiles struct {
-				DynamicRegistration bool `json:"dynamicRegistration"`
+				DynamicRegistration    bool `json:"dynamicRegistration"`
+				RelativePatternSupport bool `json:"relativePatternSupport"`
 			} `json:"didChangeWatchedFiles"`
 		} `json:"workspace"`
 	} `json:"capabilities"`

@@ -61,7 +61,7 @@ func TestRefreshWatchedFilesUsesCurrentEnvironmentFile(t *testing.T) {
 	config.Global.EnvironmentVariablesFile = environmentFilePath
 	t.Cleanup(func() { config.Global = previousConfiguration })
 	var output bytes.Buffer
-	server := &server{writer: &output}
+	server := &server{writer: &output, relativePatterns: true}
 	if operationError := server.refreshWatchedFiles(); operationError != nil {
 		t.Fatal(operationError)
 	}
@@ -76,12 +76,23 @@ func TestWatchedFilesResolveRelativeEnvironmentFile(t *testing.T) {
 	workspaceRoot := filepath.Join(parentDirectory, "workspace")
 	config.Global = config.WorkspaceConfig{WorkspaceRoot: workspaceRoot, EnvironmentVariablesFile: "../shared.env"}
 	t.Cleanup(func() { config.Global = previousConfiguration })
-	registrations, operationError := json.Marshal(watchedFileRegistrations())
+	registrations, operationError := json.Marshal(watchedFileRegistrations(true))
 	if operationError != nil {
 		t.Fatal(operationError)
 	}
 	if !strings.Contains(string(registrations), pathToURI(parentDirectory)) || !strings.Contains(string(registrations), `"pattern":"shared.env"`) {
 		t.Fatalf("missing resolved environment watcher: %s", registrations)
+	}
+}
+
+func TestWatchedFilesUseStringGlobsWithoutRelativePatternSupport(t *testing.T) {
+	previousConfiguration := config.Global
+	config.Global = config.WorkspaceConfig{WorkspaceRoot: t.TempDir(), EnvironmentVariablesFile: ".env"}
+	t.Cleanup(func() { config.Global = previousConfiguration })
+	for _, registration := range watchedFileRegistrations(false) {
+		if _, isString := registration["globPattern"].(string); !isString {
+			t.Fatalf("watcher %#v uses a RelativePattern the client did not advertise", registration)
+		}
 	}
 }
 
@@ -523,6 +534,21 @@ func TestYamlDeclarationsDereferenceNameAlias(t *testing.T) {
 	declarations := declarationsForFile("BUILD.yaml", text)
 	if len(declarations) != 1 || declarations[0].name != "build" {
 		t.Fatalf("unexpected declarations: %#v", declarations)
+	}
+}
+
+func TestYamlDeclarationsResolveRootMerge(t *testing.T) {
+	text := "defaults: &defaults\n  targets: [{name: build, command: make}]\n<<: *defaults\n"
+	packageDTO, operationError := loading.DecodeYAML([]byte(text))
+	if operationError != nil || len(packageDTO.Targets) != 1 {
+		t.Fatalf("loader should read the merged target: %#v, %v", packageDTO.Targets, operationError)
+	}
+	declarations := declarationsForFile("BUILD.yaml", text)
+	if len(declarations) != 1 || declarations[0].name != "build" {
+		t.Fatalf("unexpected declarations: %#v", declarations)
+	}
+	if diagnostics := diagnosticsFor("file:///repo/BUILD.yaml", text+"aliases: [{name: build, actual: \":build\"}]\n"); len(diagnostics) != 1 {
+		t.Fatalf("expected the merged target to collide with the alias, got %#v", diagnostics)
 	}
 }
 
@@ -1237,6 +1263,19 @@ func TestWorkspaceLabelsUseUnsavedPackageSource(t *testing.T) {
 	}
 	if definition := server.labelDefinition(filepath.Join(workspaceRoot, "BUILD.star"), "//json:edited"); definition == nil {
 		t.Fatal("expected definition from unsaved source")
+	}
+}
+
+func TestLabelDefinitionFindsUnsavedPackageFile(t *testing.T) {
+	workspaceRoot := t.TempDir()
+	if operationError := os.Mkdir(filepath.Join(workspaceRoot, "json"), 0o755); operationError != nil {
+		t.Fatal(operationError)
+	}
+	unsavedPath := filepath.Join(workspaceRoot, "json", "BUILD.json")
+	server := &server{documents: map[string]string{pathToURI(unsavedPath): `{"targets":[{"name":"draft"}]}`}}
+	location, found := server.labelDefinition(filepath.Join(workspaceRoot, "BUILD.star"), "//json:draft").(map[string]any)
+	if !found || location["uri"] != pathToURI(unsavedPath) {
+		t.Fatalf("expected definition in the unsaved buffer, got %#v", location)
 	}
 }
 
