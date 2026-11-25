@@ -1061,11 +1061,12 @@ func TestSignatureHelpTracksActiveParameter(t *testing.T) {
 }
 
 func TestLoadedSymbolParsing(t *testing.T) {
-	modulePath, symbol, found := starlarkLoadedSymbol("/repo/BUILD.star", `load("defs.star", "deb_target", alias_target = "real_target")`, "alias_target")
+	workspaceRoot := t.TempDir()
+	modulePath, symbol, found := starlarkLoadedSymbol(filepath.Join(workspaceRoot, "BUILD.star"), `load("defs.star", "deb_target", alias_target = "real_target")`, "alias_target")
 	if !found {
 		t.Fatalf("expected loaded symbol")
 	}
-	if modulePath != "/repo/defs.star" {
+	if modulePath != filepath.Join(workspaceRoot, "defs.star") {
 		t.Fatalf("modulePath = %q", modulePath)
 	}
 	if symbol != "real_target" {
