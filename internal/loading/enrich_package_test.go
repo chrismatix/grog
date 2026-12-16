@@ -6,6 +6,7 @@ import (
 	"github.com/chrismatix/grog/internal/console"
 	"github.com/chrismatix/grog/internal/label"
 
+	"github.com/stretchr/testify/require"
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest"
 )
@@ -172,5 +173,38 @@ func TestGetEnrichedPackage_ResourceDuplicateLabel(t *testing.T) {
 
 	if _, err := getEnrichedPackage(t.Context(), logger, "test/package", pkgDTO); err == nil {
 		t.Fatal("expected duplicate label error")
+	}
+}
+
+func TestParseVisibility(t *testing.T) {
+	for _, testCase := range []struct {
+		name          string
+		visibility    []string
+		expected      []string
+		expectedError string
+	}{
+		{name: "unset", visibility: nil, expected: nil},
+		{name: "public", visibility: []string{"public"}, expected: []string{"//..."}},
+		{name: "private", visibility: []string{"private"}, expected: []string{}},
+		{name: "patterns", visibility: []string{"//backend/...", "//lib/python/foo:bar", ":sibling"}, expected: []string{"//backend/...", "//lib/python/foo:bar", "//test/package:sibling"}},
+		{name: "invalid pattern", visibility: []string{"backend"}, expectedError: `invalid pattern "backend": relative patterns must use ':'`},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			patterns, err := parseVisibility("test/package", testCase.visibility)
+			if testCase.expectedError != "" {
+				require.EqualError(t, err, testCase.expectedError)
+				return
+			}
+			require.NoError(t, err)
+			if testCase.expected == nil {
+				require.Nil(t, patterns)
+				return
+			}
+			rendered := []string{}
+			for _, pattern := range patterns {
+				rendered = append(rendered, pattern.String())
+			}
+			require.Equal(t, testCase.expected, rendered)
+		})
 	}
 }

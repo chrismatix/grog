@@ -1,0 +1,7 @@
+name: target visibility
+repo: visibility
+cases:
+  # Only the edges to //lib/internal:helper and //controlunit/edge:firmware are rejected.
+  - name: visibility_violations
+    grog_args: [check]
+    expect_fail: true

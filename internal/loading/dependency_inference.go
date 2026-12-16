@@ -140,6 +140,10 @@ func linkDependencies(loadContext context.Context, declaredResolvers []*model.De
 				}
 				if dependencyLabel != target.Label {
 					target.Dependencies = append(target.Dependencies, dependencyLabel)
+					if target.InferredDependencies == nil {
+						target.InferredDependencies = make(map[label.TargetLabel]label.TargetLabel)
+					}
+					target.InferredDependencies[dependencyLabel] = resolver.Label
 				}
 			}
 

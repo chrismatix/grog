@@ -33,6 +33,10 @@ class Target {
   // group's capacity (default 1 = fully serialized). Group capacity can be
   // tuned in grog.toml [concurrency_groups].
   concurrency_group: String?
+
+  // Who may depend on this target: label patterns such as "//backend/...",
+  // or "public" / "private". Unset falls back to default_visibility.
+  visibility: Listing<String>(isDistinct)?
 }
 
 class DependencyResolver {
@@ -60,6 +64,12 @@ class Resource {
 }
 
 default_platforms: Listing<String>(isDistinct)?
+
+// Visibility of every target in this package that sets none. Unset means public.
+default_visibility: Listing<String>(isDistinct)?
+
+// Label patterns that targets in this package and its subpackages may not depend on.
+forbidden_dependencies: Listing<String>(isDistinct)?
 
 targets: Listing<Target>(isDistinctBy((it) -> it.name))
 

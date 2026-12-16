@@ -69,13 +69,48 @@ func getEnrichedPackage(loadContext context.Context, logger *console.Logger, pac
 		return nil, err
 	}
 
+	defaultVisibility, err := parseVisibility(packagePath, pkg.DefaultVisibility)
+	if err != nil {
+		return nil, fmt.Errorf("invalid default_visibility (package file %s): %w", pkg.SourceFilePath, err)
+	}
+	forbiddenDependencies, err := label.ParsePatterns(packagePath, pkg.ForbiddenDependencies)
+	if err != nil {
+		return nil, fmt.Errorf("invalid forbidden_dependencies (package file %s): %w", pkg.SourceFilePath, err)
+	}
+
 	return &model.Package{
-		DependencyResolvers: dependencyResolvers,
-		Path:                packagePath,
-		Targets:             targets,
-		Aliases:             aliases,
-		Resources:           resources,
+		DependencyResolvers:   dependencyResolvers,
+		Path:                  packagePath,
+		DefaultVisibility:     defaultVisibility,
+		ForbiddenDependencies: forbiddenDependencies,
+		Targets:               targets,
+		Aliases:               aliases,
+		Resources:             resources,
 	}, nil
+}
+
+// parseVisibility parses visibility patterns plus the public and private
+// shorthands. It keeps nil for an unset list, since nil means "use the default".
+func parseVisibility(packagePath string, visibility []string) ([]label.TargetPattern, error) {
+	if visibility == nil {
+		return nil, nil
+	}
+	patterns := []label.TargetPattern{}
+	for _, value := range visibility {
+		switch value {
+		case "public":
+			patterns = append(patterns, label.GetMatchAllTargetPattern())
+		case "private":
+			// Same-package edges are always allowed, so private adds no pattern.
+		default:
+			pattern, err := label.ParseTargetPattern(packagePath, value)
+			if err != nil {
+				return nil, err
+			}
+			patterns = append(patterns, pattern)
+		}
+	}
+	return patterns, nil
 }
 
 // enrichTarget converts a target dto into a model target, rejecting labels already present in targets.
@@ -151,6 +186,11 @@ func enrichTarget(
 		}
 	}
 
+	visibility, err := parseVisibility(packagePath, target.Visibility)
+	if err != nil {
+		return nil, fmt.Errorf("invalid visibility for target %s: %w", targetLabel, err)
+	}
+
 	var dependencyResolvers []label.TargetLabel
 	for _, resolver := range target.DependencyResolvers {
 		resolverLabel, parseError := label.ParseTargetLabel(packagePath, resolver)
@@ -180,6 +220,7 @@ func enrichTarget(
 		EnvironmentVariables: target.EnvironmentVariables,
 		Timeout:              timeout,
 		ConcurrencyGroup:     target.ConcurrencyGroup,
+		Visibility:           visibility,
 	}, nil
 }
 

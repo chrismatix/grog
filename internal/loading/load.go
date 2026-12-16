@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"sync"
 
+	"github.com/chrismatix/grog/internal/analysis"
 	"github.com/chrismatix/grog/internal/config"
 	"github.com/chrismatix/grog/internal/console"
 	"github.com/chrismatix/grog/internal/label"
@@ -19,7 +20,15 @@ func LoadAllPackages(ctx context.Context, inferrer *DependencyInferrer) ([]*mode
 	if loadError != nil {
 		return nil, loadError
 	}
-	return inferrer.inferDependencies(ctx, packages)
+	packages, inferenceError := inferrer.inferDependencies(ctx, packages)
+	if inferenceError != nil {
+		return nil, inferenceError
+	}
+	// Checked after inference so inferred edges obey visibility too.
+	if visibilityError := analysis.CheckVisibility(packages); visibilityError != nil {
+		return nil, visibilityError
+	}
+	return packages, nil
 }
 
 // LoadPackages loads all packages in the given directory and its subdirectories.
@@ -139,6 +148,14 @@ func mergePackages(from *model.Package, into *model.Package) error {
 	if into.Resources == nil {
 		into.Resources = make(map[label.TargetLabel]*model.Resource)
 	}
+
+	if from.DefaultVisibility != nil {
+		if into.DefaultVisibility != nil {
+			return fmt.Errorf("package //%s sets default_visibility in more than one BUILD file", into.Path)
+		}
+		into.DefaultVisibility = from.DefaultVisibility
+	}
+	into.ForbiddenDependencies = append(into.ForbiddenDependencies, from.ForbiddenDependencies...)
 
 	if into.DependencyResolvers == nil {
 		into.DependencyResolvers = make(map[label.TargetLabel]*model.DependencyResolver)

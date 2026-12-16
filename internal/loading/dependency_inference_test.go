@@ -466,3 +466,41 @@ func TestResolverCacheKey(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(config.Global.WorkspaceRoot, "Cargo.toml"), []byte("[workspace]\nmembers = []"), 0644))
 	require.NotEqual(t, shellKey, keyOf(), "input contents are part of the key")
 }
+
+func TestLoadAllPackagesChecksVisibilityOfInferredEdges(t *testing.T) {
+	for _, testCase := range []struct {
+		name          string
+		libBuildFile  string
+		expectedError string
+	}{
+		{
+			name:          "registered target",
+			libBuildFile:  "default_visibility: [private]\ntargets:\n  - name: sources\n    dependency_resolvers: [\"//:custom\"]\n",
+			expectedError: "//app:sources depends on //lib:sources (inferred by //:custom), but //lib:sources is private to //lib",
+		},
+		{
+			name:          "synthesized filegroup",
+			libBuildFile:  "default_visibility: [private]\n",
+			expectedError: "//app:sources depends on //lib:_custom_package (inferred by //:custom), but //lib:_custom_package is private to //lib",
+		},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			inferenceTestPackages(t, "")
+			workspaceRoot := config.Global.WorkspaceRoot
+			resolverOutput := `{\"version\":1,\"packages\":{\"app\":{\"dependencies\":[\"lib\"]},\"lib\":{\"inputs\":[\"lib.txt\"]}}}`
+			files := map[string]string{
+				"BUILD.yaml":     "dependency_resolvers:\n  - name: custom\n    command: \"printf '%s' '" + resolverOutput + "'\"\n",
+				"app/BUILD.yaml": "targets:\n  - name: sources\n    dependency_resolvers: [\"//:custom\"]\n",
+				"lib/BUILD.yaml": testCase.libBuildFile,
+				"lib/lib.txt":    "",
+			}
+			for relativePath, content := range files {
+				require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(workspaceRoot, relativePath)), 0755))
+				require.NoError(t, os.WriteFile(filepath.Join(workspaceRoot, relativePath), []byte(content), 0644))
+			}
+
+			_, operationError := LoadAllPackages(t.Context(), &DependencyInferrer{})
+			require.EqualError(t, operationError, testCase.expectedError)
+		})
+	}
+}

@@ -1,0 +1,14 @@
+amends ".../pkl/package.pkl"
+
+default_visibility { "private" }
+
+targets {
+  new {
+    name = "helper"
+  }
+  new {
+    name = "exported"
+    visibility { "//backend/..." }
+    dependencies { ":helper" }
+  }
+}
