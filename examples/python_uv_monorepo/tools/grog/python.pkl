@@ -29,6 +29,7 @@ class Package {
       inputs = self.test_sources
       dependencies {
         ":_uv_package"
+        "//:uv.lock"
         "//tools/grog:python"
         ...self.test_dependencies
       }
@@ -43,6 +44,7 @@ class Package {
       inputs = self.test_sources
       dependencies {
         ":_uv_package"
+        "//:uv.lock"
         "//:ruff.toml"
       }
     }

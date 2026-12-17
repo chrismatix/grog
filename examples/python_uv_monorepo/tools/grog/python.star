@@ -12,7 +12,7 @@ def python_package(name, test_deps = [], pytest_args = ""):
         name = "test",
         command = "uv run pytest %s --cov=%s --cov-report=xml:coverage.xml" % (pytest_args, name),
         inputs = test_sources,
-        dependencies = [":_uv_package", "//tools/grog:python"] + test_deps,
+        dependencies = [":_uv_package", "//:uv.lock", "//tools/grog:python"] + test_deps,
         outputs = ["coverage.xml"],
     )
 
@@ -20,7 +20,7 @@ def python_package(name, test_deps = [], pytest_args = ""):
         name = "lint",
         command = "uv run ruff check . && uv run ruff format --check .",
         inputs = test_sources,
-        dependencies = [":_uv_package", "//:ruff.toml"],
+        dependencies = [":_uv_package", "//:uv.lock", "//:ruff.toml"],
     )
 
 def python_image(name, deploy_arch = "amd64", dockerfile = "Dockerfile", push = []):

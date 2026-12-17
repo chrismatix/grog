@@ -68,8 +68,14 @@ flowchart BT
     0 --> 4
     0 --> 9
     0 --> 14
+    1 --> 4
     1 --> 5
+    1 --> 7
+    1 --> 9
+    1 --> 10
+    1 --> 14
     1 --> 15
+    1 --> 17
     2 --> 4
     2 --> 6
     2 --> 7
@@ -171,7 +177,9 @@ flowchart BT
     10@{ shape: rect, label: "//tools/grog:python"}
     style 10 fill:#E3F2FD,stroke:#1E88E5,stroke-width:2
     0 --> 6
+    1 --> 6
     1 --> 7
+    1 --> 9
     2 --> 4
     3 --> 4
     4 --> 6
@@ -255,16 +263,20 @@ grog graph -o tree
     ╰── //tools/grog:python
 //cli:lint
 ├── //:ruff.toml
+├── //:uv.lock
 ╰── //cli:_uv_package
     ╰── //lib/format:_uv_package
 //cli:test
+├── //:uv.lock
 ├── //cli:_uv_package
 │   ╰── //lib/format:_uv_package
 ╰── //tools/grog:python
 //lib/format:lint
 ├── //:ruff.toml
+├── //:uv.lock
 ╰── //lib/format:_uv_package
 //lib/format:test
+├── //:uv.lock
 ├── //lib/format:_uv_package
 ╰── //tools/grog:python
 //server:image
@@ -277,10 +289,12 @@ grog graph -o tree
     ╰── //tools/grog:python
 //server:lint
 ├── //:ruff.toml
+├── //:uv.lock
 ╰── //server:_uv_package
     ├── //lib/format:_uv_package
     ╰── //lib/proto:proto
 //server:test
+├── //:uv.lock
 ├── //server:_uv_package
 │   ├── //lib/format:_uv_package
 │   ╰── //lib/proto:proto
