@@ -1,0 +1,13 @@
+amends ".../pkl/package.pkl"
+
+targets {
+  new {
+    name = "server"
+    dependencies {
+      "//lib/shared:util"
+      "//lib/internal:exported"
+      "//lib/internal:helper"
+      "//controlunit/edge:firmware"
+    }
+  }
+}

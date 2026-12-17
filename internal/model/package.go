@@ -13,6 +13,11 @@ type Package struct {
 	// Record the path to this package relative to the workspace root
 	Path string
 
+	// DefaultVisibility applies to targets that set no visibility; nil means public.
+	DefaultVisibility []label.TargetPattern `json:"-"`
+	// ForbiddenDependencies applies to every node in this package and its subpackages.
+	ForbiddenDependencies []label.TargetPattern `json:"-"`
+
 	Targets   map[label.TargetLabel]*Target   `json:"targets"`
 	Aliases   map[label.TargetLabel]*Alias    `json:"aliases"`
 	Resources map[label.TargetLabel]*Resource `json:"resources"`

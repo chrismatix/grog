@@ -1,0 +1,3 @@
+# Applies to //backend and every package below it.
+forbidden_dependencies:
+  - //controlunit/...

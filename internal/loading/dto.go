@@ -74,6 +74,8 @@ type TargetDTO struct {
 	Timeout              string            `json:"timeout,omitempty" yaml:"timeout,omitempty" pkl:"timeout" starlark:"timeout"`
 
 	ConcurrencyGroup string `json:"concurrency_group,omitempty" yaml:"concurrency_group,omitempty" pkl:"concurrency_group" starlark:"concurrency_group"`
+
+	Visibility []string `json:"visibility,omitempty" yaml:"visibility,omitempty" pkl:"visibility" starlark:"visibility"`
 }
 
 type AliasDTO struct {
@@ -129,4 +131,7 @@ type PackageDTO struct {
 	// This serves as the default for target-level platform selectors.
 	// If a target specifies its own platform selectors, they override this default.
 	DefaultPlatforms []string `json:"default_platforms,omitempty" yaml:"default_platforms,omitempty" pkl:"default_platforms" starlark:"default_platforms"`
+
+	DefaultVisibility     []string `json:"default_visibility,omitempty" yaml:"default_visibility,omitempty" pkl:"default_visibility" starlark:"default_visibility"`
+	ForbiddenDependencies []string `json:"forbidden_dependencies,omitempty" yaml:"forbidden_dependencies,omitempty" pkl:"forbidden_dependencies" starlark:"forbidden_dependencies"`
 }

@@ -32,6 +32,9 @@ type starlarkPackageCollector struct {
 	resources           []*ResourceDTO
 	environments        []*EnvironmentDTO
 	defaultPlatforms    []string
+
+	defaultVisibility     []string
+	forbiddenDependencies []string
 }
 
 // moduleLoadContext tracks loaded modules and in-progress loads for cycle detection.
@@ -64,6 +67,7 @@ func (sl StarlarkLoader) Load(ctx context.Context, filePath string) (PackageDTO,
 		"resource":            starlark.NewBuiltin("resource", collector.resourceBuiltin),
 		"dependency_resolver": starlark.NewBuiltin("dependency_resolver", collector.dependencyResolverBuiltin),
 		"environment":         starlark.NewBuiltin("environment", collector.environmentBuiltin),
+		"package":             starlark.NewBuiltin("package", collector.packageBuiltin),
 		"json":                json.Module,
 		"math":                math.Module,
 		"time":                time.Module,
@@ -87,12 +91,14 @@ func (sl StarlarkLoader) Load(ctx context.Context, filePath string) (PackageDTO,
 	}
 
 	packageDTO := PackageDTO{
-		Targets:             collector.targets,
-		Aliases:             collector.aliases,
-		Resources:           collector.resources,
-		DependencyResolvers: collector.dependencyResolvers,
-		Environments:        collector.environments,
-		DefaultPlatforms:    collector.defaultPlatforms,
+		Targets:               collector.targets,
+		Aliases:               collector.aliases,
+		Resources:             collector.resources,
+		DependencyResolvers:   collector.dependencyResolvers,
+		Environments:          collector.environments,
+		DefaultPlatforms:      collector.defaultPlatforms,
+		DefaultVisibility:     collector.defaultVisibility,
+		ForbiddenDependencies: collector.forbiddenDependencies,
 	}
 
 	return packageDTO, true, nil
@@ -146,6 +152,7 @@ func (sl StarlarkLoader) loadModule(thread *starlark.Thread, module string, curr
 		"resource":            starlark.NewBuiltin("resource", collector.resourceBuiltin),
 		"dependency_resolver": starlark.NewBuiltin("dependency_resolver", collector.dependencyResolverBuiltin),
 		"environment":         starlark.NewBuiltin("environment", collector.environmentBuiltin),
+		"package":             starlark.NewBuiltin("package", collector.packageBuiltin),
 		"json":                json.Module,
 		"math":                math.Module,
 		"time":                time.Module,
@@ -194,6 +201,7 @@ func (c *starlarkPackageCollector) targetBuiltin(thread *starlark.Thread, fn *st
 	var timeout string
 	var concurrencyGroup string
 	var ociPush *starlark.Dict
+	var visibility *starlark.List
 
 	// Parse keyword arguments
 	if err := starlark.UnpackArgs("target", args, kwargs,
@@ -214,6 +222,7 @@ func (c *starlarkPackageCollector) targetBuiltin(thread *starlark.Thread, fn *st
 		"timeout?", &timeout,
 		"concurrency_group?", &concurrencyGroup,
 		"oci_push?", &ociPush,
+		"visibility?", &visibility,
 	); err != nil {
 		return nil, err
 	}
@@ -239,6 +248,7 @@ func (c *starlarkPackageCollector) targetBuiltin(thread *starlark.Thread, fn *st
 		{"outputs", outputs, &target.Outputs},
 		{"tags", tags, &target.Tags},
 		{"platforms", platforms, &target.Platforms},
+		{"visibility", visibility, &target.Visibility},
 	}
 	for _, argument := range stringListArguments {
 		if argument.list == nil {
@@ -561,5 +571,31 @@ func (collector *starlarkPackageCollector) dependencyResolverBuiltin(thread *sta
 		resolver.ExcludeInputs = resolvedExcludeInputs
 	}
 	collector.dependencyResolvers = append(collector.dependencyResolvers, resolver)
+	return starlark.None, nil
+}
+
+// packageBuiltin implements package(), which sets the package-level defaults like Bazel's.
+func (collector *starlarkPackageCollector) packageBuiltin(thread *starlark.Thread, function *starlark.Builtin, arguments starlark.Tuple, keywordArguments []starlark.Tuple) (starlark.Value, error) {
+	var defaultVisibility *starlark.List
+	var forbiddenDependencies *starlark.List
+	if parseError := starlark.UnpackArgs("package", arguments, keywordArguments,
+		"default_visibility?", &defaultVisibility, "forbidden_dependencies?", &forbiddenDependencies,
+	); parseError != nil {
+		return nil, parseError
+	}
+	if defaultVisibility != nil {
+		values, parseError := starlarkListToStringSlice(defaultVisibility)
+		if parseError != nil {
+			return nil, fmt.Errorf("default_visibility: %w", parseError)
+		}
+		collector.defaultVisibility = values
+	}
+	if forbiddenDependencies != nil {
+		values, parseError := starlarkListToStringSlice(forbiddenDependencies)
+		if parseError != nil {
+			return nil, fmt.Errorf("forbidden_dependencies: %w", parseError)
+		}
+		collector.forbiddenDependencies = values
+	}
 	return starlark.None, nil
 }

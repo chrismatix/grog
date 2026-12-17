@@ -45,6 +45,12 @@ type Target struct {
 	// means fully serialized). Group capacities are configured in grog.toml.
 	ConcurrencyGroup string `json:"concurrency_group,omitempty"`
 
+	// Visibility lists who may depend on this target. Nil falls back to the
+	// package's DefaultVisibility; an empty list means private.
+	Visibility []label.TargetPattern `json:"-"`
+	// InferredDependencies maps each inferred dependency to the resolver that reported it.
+	InferredDependencies map[label.TargetLabel]label.TargetLabel `json:"-"`
+
 	// UnresolvedInputs are the inputs as specified by the user (no glob resolving)
 	UnresolvedInputs []string `json:"-"`
 	// BinOutput is always a path to a binary file

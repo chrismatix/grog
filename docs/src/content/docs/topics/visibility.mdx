@@ -1,0 +1,150 @@
+---
+title: Visibility
+description: Control which parts of a monorepo may depend on each other, with Bazel-style target visibility and forbidden dependencies.
+---
+
+import { Aside, Tabs, TabItem } from "@astrojs/starlight/components";
+
+In a large monorepo some dependencies should never exist: backend services must not import device code, shared libraries must not reach into apps.
+Grog can enforce such rules on the build graph itself, so a forbidden edge fails `grog build`, `grog check` and every other command that loads the graph.
+
+There are two sides to a rule:
+
+- **Visibility** is set on the depended-on target and says **who may use it** (as in Bazel).
+- **Forbidden dependencies** are set on the depending package and say **what it may not use** (like the dependency rules of Pants).
+
+Both apply to every edge in the graph, including the edges added by [dependency inference](/topics/dependency-inference).
+
+## Visibility
+
+`visibility` is a list of [target patterns](/reference/labels) that a dependent's label must match:
+
+| Value                  | Who may depend on the target                    |
+| ---------------------- | ----------------------------------------------- |
+| `public`               | Everyone. This is the default.                  |
+| `private`              | Only targets in the same package.               |
+| `//backend/...`        | Targets in `backend` and all of its subpackages |
+| `//backend/api:all`    | Targets in the `backend/api` package            |
+| `//lib/python/foo:bar` | The one target `//lib/python/foo:bar`           |
+
+Targets in the same package can always depend on each other, whatever their visibility.
+
+`default_visibility` sets the visibility of every target in the package that does not set its own.
+Like Bazel's `package(default_visibility = ...)`, it applies to that one package only, not to its subpackages.
+Targets that dependency inference synthesizes in a package use its `default_visibility` too.
+
+<Tabs syncKey="build-file-format">
+  <TabItem label="YAML">
+
+```yaml
+# controlunit/edge/BUILD.yaml
+default_visibility:
+  - //controlunit/...
+
+targets:
+  - name: firmware
+    command: make firmware
+  - name: protocol
+    command: make protocol
+    # Overrides default_visibility for this target.
+    visibility:
+      - //controlunit/...
+      - //backend/ingest:all
+```
+
+  </TabItem>
+  <TabItem label="Starlark">
+
+```starlark
+# controlunit/edge/BUILD.star
+package(default_visibility = ["//controlunit/..."])
+
+target(name = "firmware", command = "make firmware")
+
+target(
+    name = "protocol",
+    command = "make protocol",
+    # Overrides default_visibility for this target.
+    visibility = ["//controlunit/...", "//backend/ingest:all"],
+)
+```
+
+  </TabItem>
+  <TabItem label="Pkl">
+
+```pkl
+// controlunit/edge/BUILD.pkl
+amends "@grog/package.pkl"
+
+default_visibility { "//controlunit/..." }
+
+targets {
+  new {
+    name = "firmware"
+    command = "make firmware"
+  }
+  new {
+    name = "protocol"
+    command = "make protocol"
+    // Overrides default_visibility for this target.
+    visibility { "//controlunit/..." "//backend/ingest:all" }
+  }
+}
+```
+
+  </TabItem>
+</Tabs>
+
+<Aside type="caution">
+  `//backend` is shorthand for the single target `//backend:backend`, not for the package. Use
+  `//backend:all` for the package and `//backend/...` for the package and everything below it.
+</Aside>
+
+## Forbidden dependencies
+
+Visibility needs every protected package to opt in. When the rule is really about the depending side, such as "nothing under `backend` may depend on anything under `controlunit`", declare it once with `forbidden_dependencies`.
+
+Unlike `default_visibility`, `forbidden_dependencies` applies to the package that declares it **and all of its subpackages**. A rule in `backend/BUILD.yaml` therefore covers `//backend/api`, `//backend/ingest/worker` and every other package below it, and the `backend` directory needs no targets of its own.
+Rules accumulate down the tree: a subpackage can add rules but cannot lift a parent's.
+
+<Tabs syncKey="build-file-format">
+  <TabItem label="YAML">
+
+```yaml
+# backend/BUILD.yaml
+forbidden_dependencies:
+  - //controlunit/...
+```
+
+  </TabItem>
+  <TabItem label="Starlark">
+
+```starlark
+# backend/BUILD.star
+package(forbidden_dependencies = ["//controlunit/..."])
+```
+
+  </TabItem>
+  <TabItem label="Pkl">
+
+```pkl
+// backend/BUILD.pkl
+amends "@grog/package.pkl"
+
+forbidden_dependencies { "//controlunit/..." }
+```
+
+  </TabItem>
+</Tabs>
+
+## Errors
+
+Grog checks every edge after loading and reports all violations at once. Each one names the dependent, the dependency, the resolver that inferred the edge if there is one, and the rule that forbids it:
+
+```
+FATAL: could not load packages: //backend/api:server depends on //lib/internal:helper, but //lib/internal:helper is private to //lib/internal
+//backend/api:server depends on //controlunit/edge:firmware (inferred by //:uv), but //controlunit/edge:firmware is only visible to //controlunit/...
+//backend/api:server depends on //controlunit/edge:firmware (inferred by //:uv), but //backend forbids dependencies on //controlunit/...
+```
+
+Aliases and resources are always public, but the edges they create are checked like any other: an alias in `//backend` that points at a `controlunit` target breaks the same rules a target there would.

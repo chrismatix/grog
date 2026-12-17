@@ -36,6 +36,7 @@ Grog uses this information to ensure incremental, cached, and parallel builds.
 | `timeout`               | `string`                 | Maximum time allowed for the target command to run                                                           |
 | `environment_variables` | `Record<string, string>` | Additional environment variables set when running the target                                                 |
 | `concurrency_group`     | `string`                 | Name of a concurrency group. Members compete for the group's capacity (default `1` = serialized)             |
+| `visibility`            | `pattern[]`              | Who may depend on this target: `public`, `private` or [target patterns](/topics/visibility)                  |
 
 <Aside type="note">
   Targets with names ending in `test` are automatically treated as test targets. They will be
@@ -222,6 +223,17 @@ target(
 Naming a resolver also registers this target as its package's endpoint for it, which is what other packages' inferred edges resolve to. At most one target per package may register a given resolver.
 
 A resolver is declared with `dependency_resolver` (`dependency_resolvers:` in YAML and Pkl), takes `name`, `command` and `inputs`, and is **not** a build target: it has no dependencies and no outputs, is never scheduled, and never appears in `grog deps`. Its `inputs` are globs relative to the package it is declared in, which is also the working directory its command runs in and the root the paths it emits are relative to.
+
+### visibility
+
+Target patterns naming who may depend on this target, plus the shorthands `public` (the default) and `private` (same package only). When unset, the package's `default_visibility` applies. See [Visibility](/topics/visibility), which also covers the package-level `forbidden_dependencies`.
+
+```yaml
+targets:
+  - name: firmware
+    visibility:
+      - //controlunit/...
+```
 
 ### platforms
 
