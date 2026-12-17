@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/bmatcuk/doublestar/v4"
 	"github.com/chrismatix/grog/internal/analysis"
 	"github.com/chrismatix/grog/internal/cmd/flagtypes"
 	"github.com/chrismatix/grog/internal/config"
@@ -69,20 +70,12 @@ Can optionally include transitive dependents of changed targets to find all affe
 			logger.Fatalf("could not build graph: %v", err)
 		}
 
-		// Find nodes that own the changed files
 		var matchingTargets []*model.Target
 		for _, target := range nodes.GetTargets() {
-			for _, inputFile := range target.Inputs {
-				// Get the absolute path of the input file
-				absInputPath := config.GetPathAbsoluteToWorkspaceRoot(filepath.Join(
-					target.Label.Package,
-					inputFile,
-				))
-
-				if containsFile(changedFiles, absInputPath) {
-					matchingTargets = append(matchingTargets, target)
-					break // Found a match, no need to check other inputs
-				}
+			if slices.ContainsFunc(changedFiles, func(changedFile string) bool {
+				return matchesInputPatterns(target.Label.Package, target.UnresolvedInputs, target.ExcludeInputs, changedFile)
+			}) {
+				matchingTargets = append(matchingTargets, target)
 			}
 		}
 
@@ -100,7 +93,9 @@ Can optionally include transitive dependents of changed targets to find all affe
 		// target the resolver stands behind counts as changed.
 		for _, pkg := range packages {
 			for _, resolver := range pkg.DependencyResolvers {
-				if resolverInputChanged(resolver, changedFiles) {
+				if slices.ContainsFunc(changedFiles, func(changedFile string) bool {
+					return matchesInputPatterns(resolver.Label.Package, resolver.UnresolvedInputs, resolver.ExcludeInputs, changedFile)
+				}) {
 					matchingTargets = append(matchingTargets, resolverTargets(nodes, resolver.Label)...)
 				}
 			}
@@ -269,13 +264,18 @@ func containsFile(files []string, file string) bool {
 	return slices.Contains(files, file)
 }
 
-func resolverInputChanged(resolver *model.DependencyResolver, changedFiles []string) bool {
-	for _, inputFile := range resolver.Inputs {
-		if containsFile(changedFiles, config.GetPathAbsoluteToWorkspaceRoot(filepath.Join(resolver.Label.Package, inputFile))) {
-			return true
-		}
+// matchesInputPatterns reports whether a changed file falls under a package's input patterns.
+// It matches the patterns rather than the resolved inputs, because a deleted
+// file is no longer on disk for the glob to find.
+func matchesInputPatterns(packagePath string, inputs []string, excludeInputs []string, changedFile string) bool {
+	relativePath, err := filepath.Rel(config.GetPathAbsoluteToWorkspaceRoot(packagePath), changedFile)
+	if err != nil {
+		return false
 	}
-	return false
+	matchesPattern := func(pattern string) bool {
+		return doublestar.MatchUnvalidated(filepath.ToSlash(filepath.Clean(pattern)), filepath.ToSlash(relativePath))
+	}
+	return slices.ContainsFunc(inputs, matchesPattern) && !slices.ContainsFunc(excludeInputs, matchesPattern)
 }
 
 // resolverTargets lists the targets registered with, or synthesized by, a resolver.

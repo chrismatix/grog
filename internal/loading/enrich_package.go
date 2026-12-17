@@ -289,7 +289,7 @@ func enrichDependencyResolvers(
 		}
 		dependencyResolvers[resolverLabel] = &model.DependencyResolver{
 			SourceFilePath: pkg.SourceFilePath, Label: resolverLabel, Command: resolver.Command, Inputs: resolvedInputs, Timeout: timeout,
-			GeneratedTargetName: synthesizedTarget,
+			UnresolvedInputs: inputs, ExcludeInputs: excludeInputs, GeneratedTargetName: synthesizedTarget,
 		}
 	}
 	return dependencyResolvers, nil

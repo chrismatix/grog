@@ -76,8 +76,22 @@ git)
 
 	checkout_origin "$origin_directory"
 	;;
+deleted)
+	initialize_origin
+	(
+		cd "$origin_directory"
+		mkdir pkg/glob
+		printf 'removed\n' >pkg/glob/removed.txt
+		git add .
+		git commit --quiet -m add
+		git rm --quiet pkg/glob/removed.txt
+		git commit --quiet -m delete
+	)
+
+	checkout_origin "$origin_directory"
+	;;
 *)
-	printf 'usage: %s jj|dirty|git\n' "$0" >&2
+	printf 'usage: %s jj|dirty|git|deleted\n' "$0" >&2
 	exit 2
 	;;
 esac

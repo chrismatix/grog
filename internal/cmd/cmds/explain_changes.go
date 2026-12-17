@@ -95,13 +95,9 @@ through the directly-affected targets to their transitive dependents.`,
 		}
 
 		for _, target := range nodes.GetTargets() {
-			for _, inputFile := range target.Inputs {
-				absInputPath := config.GetPathAbsoluteToWorkspaceRoot(filepath.Join(
-					target.Label.Package,
-					inputFile,
-				))
-				if containsFile(changedFiles, absInputPath) {
-					add(absInputPath, target)
+			for _, changedFile := range changedFiles {
+				if matchesInputPatterns(target.Label.Package, target.UnresolvedInputs, target.ExcludeInputs, changedFile) {
+					add(changedFile, target)
 				}
 			}
 		}
@@ -114,13 +110,12 @@ through the directly-affected targets to their transitive dependents.`,
 		}
 		for _, pkg := range packages {
 			for _, resolver := range pkg.DependencyResolvers {
-				for _, inputFile := range resolver.Inputs {
-					absInputPath := config.GetPathAbsoluteToWorkspaceRoot(filepath.Join(resolver.Label.Package, inputFile))
-					if !containsFile(changedFiles, absInputPath) {
+				for _, changedFile := range changedFiles {
+					if !matchesInputPatterns(resolver.Label.Package, resolver.UnresolvedInputs, resolver.ExcludeInputs, changedFile) {
 						continue
 					}
 					for _, target := range resolverTargets(nodes, resolver.Label) {
-						add(absInputPath, target)
+						add(changedFile, target)
 					}
 				}
 			}
