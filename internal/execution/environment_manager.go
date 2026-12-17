@@ -15,7 +15,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/chrismatix/grog/internal/config"
@@ -297,17 +296,6 @@ func (s *environmentStart) providerCommand(ctx context.Context, phase string, ex
 // across runs as long as the environment does not change.
 func (s *environmentStart) identifier() string {
 	return s.environment.IdentityHash[:min(12, len(s.environment.IdentityHash))]
-}
-
-// stopProcessGroupOnCancel sends SIGTERM to the command's whole process group
-// on cancellation, so that a provider script and the tools it started can stop
-// remote work, and kills the command after a grace period.
-func stopProcessGroupOnCancel(command *exec.Cmd) {
-	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	command.Cancel = func() error {
-		return syscall.Kill(-command.Process.Pid, syscall.SIGTERM)
-	}
-	command.WaitDelay = environmentStopGracePeriod
 }
 
 func writeTemporaryJSON(pattern string, value any) (string, error) {

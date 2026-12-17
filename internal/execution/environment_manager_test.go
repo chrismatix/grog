@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -176,14 +177,19 @@ if [ "$GROG_ENV_PHASE" = up ]; then echo "image not found"; exit 1; fi
 }
 
 func TestEnvironmentExecIsStoppedWithSigterm(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no SIGTERM")
+	}
 	workspaceRoot := setupResourceTestWorkspace(t)
 	stoppedMarker := filepath.Join(workspaceRoot, "stopped")
+	trappedMarker := filepath.Join(workspaceRoot, "trapped")
 
 	// The trap only fires if the whole process group receives SIGTERM: sh
 	// runs the provider script as a child process.
 	environment := newTestEnvironment(t, workspaceRoot, "env", `
 if [ "$GROG_ENV_PHASE" = exec ]; then
   trap 'echo stopped > `+stoppedMarker+`; exit 143' TERM
+  echo trapped > `+trappedMarker+`
   sleep 30 &
   wait
 fi
@@ -203,7 +209,12 @@ fi
 	if err := command.Start(); err != nil {
 		t.Fatalf("failed to start exec phase: %v", err)
 	}
-	time.Sleep(200 * time.Millisecond)
+	// Cancelling before the trap is installed would kill sh without running it.
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if _, err := os.Stat(trappedMarker); err == nil {
+			break
+		}
+	}
 	cancel()
 	_ = command.Wait()
 
