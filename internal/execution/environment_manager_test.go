@@ -1,3 +1,8 @@
+// Environment providers are POSIX shell scripts and the docker provider maps the
+// host uid, so these tests only run on Unix.
+
+//go:build !windows
+
 package execution
 
 import (
@@ -6,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -177,9 +181,6 @@ if [ "$GROG_ENV_PHASE" = up ]; then echo "image not found"; exit 1; fi
 }
 
 func TestEnvironmentExecIsStoppedWithSigterm(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows has no SIGTERM")
-	}
 	workspaceRoot := setupResourceTestWorkspace(t)
 	stoppedMarker := filepath.Join(workspaceRoot, "stopped")
 	trappedMarker := filepath.Join(workspaceRoot, "trapped")
