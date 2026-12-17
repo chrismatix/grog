@@ -32,7 +32,7 @@ func TestRustExampleSynthesizesCrateFilegroups(t *testing.T) {
 			filegroup, isTarget := nodes[label.TL(packagePath, "_cargo_package")].(*model.Target)
 			require.True(t, isTarget)
 			require.Empty(t, filegroup.Command)
-			require.Equal(t, filepath.Join(workspaceDirectory, "BUILD.yaml"), filegroup.SourceFilePath)
+			require.Equal(t, filepath.Join(workspaceDirectory, "BUILD.star"), filegroup.SourceFilePath)
 			require.Contains(t, filegroup.Inputs, "Cargo.toml")
 			require.Contains(t, filegroup.UnresolvedInputs, "src/**/*")
 			var expectedDependencies []label.TargetLabel
@@ -41,7 +41,8 @@ func TestRustExampleSynthesizesCrateFilegroups(t *testing.T) {
 			}
 			require.Equal(t, expectedDependencies, filegroup.Dependencies)
 			for _, target := range nodes.GetTargets() {
-				if target.Label.Package != packagePath || target == filegroup {
+				// deps-lock only slices Cargo.lock, so it does not read the crate's sources.
+				if target.Label.Package != packagePath || target == filegroup || target.Label.Name == "deps-lock" {
 					continue
 				}
 				require.Contains(t, target.Dependencies, filegroup.Label)
