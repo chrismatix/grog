@@ -211,17 +211,22 @@ fi
 		t.Fatalf("failed to start exec phase: %v", err)
 	}
 	// Cancelling before the trap is installed would kill sh without running it.
-	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		if _, err := os.Stat(trappedMarker); err == nil {
-			break
-		}
-	}
+	waitForFile(t, trappedMarker)
 	cancel()
 	_ = command.Wait()
 
-	if _, err := os.Stat(stoppedMarker); err != nil {
-		t.Fatalf("expected the provider to receive SIGTERM: %v", err)
+	// Wait returns once the outer sh exits, which can be before the provider's trap has written the marker.
+	waitForFile(t, stoppedMarker)
+}
+
+func waitForFile(t *testing.T, path string) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if _, err := os.Stat(path); err == nil {
+			return
+		}
 	}
+	t.Fatalf("%s was not written in time", path)
 }
 
 func TestDockerRunCommandMountsTheWorkspaceAtTheSamePath(t *testing.T) {
