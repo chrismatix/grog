@@ -1,2 +1,3 @@
 /releases/* https://github.com/chrismatix/grog/releases/download/:splat 301
 /latest/* https://github.com/chrismatix/grog/releases/latest/download/:splat 301
+/topics/sandboxing /topics/execution-environments/ 301
