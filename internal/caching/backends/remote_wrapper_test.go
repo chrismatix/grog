@@ -644,7 +644,7 @@ func TestRemoteWrapper_SkipRemoteFetch(t *testing.T) {
 	}
 
 	t.Run("Get returns local hit without consulting remote", func(t *testing.T) {
-		fs := &FileSystemCache{workspaceCacheDir: t.TempDir()}
+		fs := &FileSystemCache{workspaceCacheDir: t.TempDir(), sharedCasDir: t.TempDir()}
 		if err := fs.Set(context.Background(), path, key, strings.NewReader(content)); err != nil {
 			t.Fatalf("seed fs: %v", err)
 		}
@@ -662,7 +662,7 @@ func TestRemoteWrapper_SkipRemoteFetch(t *testing.T) {
 	})
 
 	t.Run("Get returns the local error on miss instead of falling through", func(t *testing.T) {
-		fs := &FileSystemCache{workspaceCacheDir: t.TempDir()}
+		fs := &FileSystemCache{workspaceCacheDir: t.TempDir(), sharedCasDir: t.TempDir()}
 		var remoteCalled atomic.Bool
 		rw := NewRemoteWrapper(fs, newRemote(t, &remoteCalled))
 
@@ -676,7 +676,7 @@ func TestRemoteWrapper_SkipRemoteFetch(t *testing.T) {
 	})
 
 	t.Run("Exists returns false on local miss without consulting remote", func(t *testing.T) {
-		fs := &FileSystemCache{workspaceCacheDir: t.TempDir()}
+		fs := &FileSystemCache{workspaceCacheDir: t.TempDir(), sharedCasDir: t.TempDir()}
 		var remoteCalled atomic.Bool
 		rw := NewRemoteWrapper(fs, newRemote(t, &remoteCalled))
 
@@ -693,7 +693,7 @@ func TestRemoteWrapper_SkipRemoteFetch(t *testing.T) {
 	})
 
 	t.Run("Size returns the local error on miss without consulting remote", func(t *testing.T) {
-		fs := &FileSystemCache{workspaceCacheDir: t.TempDir()}
+		fs := &FileSystemCache{workspaceCacheDir: t.TempDir(), sharedCasDir: t.TempDir()}
 		var remoteCalled atomic.Bool
 		rw := NewRemoteWrapper(fs, newRemote(t, &remoteCalled))
 
@@ -713,7 +713,7 @@ func TestRemoteWrapper_SkipRemoteUpload(t *testing.T) {
 	content := "test content"
 
 	t.Run("Set writes locally and skips remote", func(t *testing.T) {
-		fs := &FileSystemCache{workspaceCacheDir: t.TempDir()}
+		fs := &FileSystemCache{workspaceCacheDir: t.TempDir(), sharedCasDir: t.TempDir()}
 		var remoteCalled atomic.Bool
 		remote := &mockCacheBackend{
 			setFunc: func(_ context.Context, _, _ string, _ io.Reader) error {
@@ -744,7 +744,7 @@ func TestRemoteWrapper_SkipRemoteUpload(t *testing.T) {
 	})
 
 	t.Run("BeginWrite returns a fs-only writer when upload is skipped", func(t *testing.T) {
-		fs := &FileSystemCache{workspaceCacheDir: t.TempDir()}
+		fs := &FileSystemCache{workspaceCacheDir: t.TempDir(), sharedCasDir: t.TempDir()}
 		var remoteBeginCalled atomic.Bool
 		remote := &beginWriteAwareMock{
 			mockCacheBackend: &mockCacheBackend{},

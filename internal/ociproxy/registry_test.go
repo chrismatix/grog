@@ -309,7 +309,7 @@ func TestPutManifestStoresByContentDigest(t *testing.T) {
 	assert.Equal(t, manifest, got)
 
 	// LastManifestDigest must reflect the digest just pushed.
-	assert.Equal(t, expectedDigest, reg.LastManifestDigest("github.com/chrismatix/grog/myrepo"))
+	assert.Equal(t, expectedDigest, reg.LastManifestDigest("grog/myrepo"))
 }
 
 func TestGetManifestByDigest(t *testing.T) {
