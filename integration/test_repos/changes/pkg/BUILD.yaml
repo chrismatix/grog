@@ -7,3 +7,6 @@ targets:
       - :library
     tags:
       - test
+  - name: globbed
+    inputs:
+      - glob/*.txt

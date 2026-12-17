@@ -22,3 +22,9 @@ cases:
       - changes
       - --since=@-
       - --dependents=transitive
+  - name: changes_deleted_glob_input
+    setup_command: ../../scripts/setup_changes_repo.sh deleted
+    temp_dir: true
+    grog_args:
+      - changes
+      - --since=HEAD~1
