@@ -784,6 +784,7 @@ func TestRemoteWrapper_SkipRemoteUpload(t *testing.T) {
 // assert that the skip-upload path bypasses the remote backend entirely.
 type recordingBeginWrite struct {
 	*beginWriteAwareMock
+
 	called *atomic.Bool
 }
 
