@@ -272,8 +272,14 @@ func matchesInputPatterns(packagePath string, inputs []string, excludeInputs []s
 	if err != nil {
 		return false
 	}
+	relativeSlashPath := filepath.ToSlash(relativePath)
 	matchesPattern := func(pattern string) bool {
-		return doublestar.MatchUnvalidated(filepath.ToSlash(filepath.Clean(pattern)), filepath.ToSlash(relativePath))
+		slashPattern := filepath.ToSlash(filepath.Clean(pattern))
+		// A glob is expanded inside the package, so ** must not climb out of it through "..".
+		if strings.Count(slashPattern, "../") != strings.Count(relativeSlashPath, "../") {
+			return false
+		}
+		return doublestar.MatchUnvalidated(slashPattern, relativeSlashPath)
 	}
 	return slices.ContainsFunc(inputs, matchesPattern) && !slices.ContainsFunc(excludeInputs, matchesPattern)
 }

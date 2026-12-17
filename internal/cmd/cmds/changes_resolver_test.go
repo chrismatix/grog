@@ -16,7 +16,7 @@ func TestMatchesInputPatterns(t *testing.T) {
 	t.Cleanup(func() { config.Global = originalConfig })
 	// The workspace is empty, so every case also covers a file that was deleted.
 	config.Global.WorkspaceRoot = t.TempDir()
-	inputs := []string{"Cargo.toml", "./build.rs", "../shared/config.toml", "src/**/*.rs"}
+	inputs := []string{"Cargo.toml", "./build.rs", "../shared/config.toml", "src/**/*.rs", "**/*.toml"}
 	excludeInputs := []string{"src/generated/**"}
 	for _, testCase := range []struct {
 		name     string
@@ -30,6 +30,7 @@ func TestMatchesInputPatterns(t *testing.T) {
 		{"file matched by a glob", "tools/src/lib/main.rs", true},
 		{"file matched by a glob but excluded", "tools/src/generated/types.rs", false},
 		{"unrelated file", "tools/README.md", false},
+		{"recursive glob does not reach a sibling package", "other/settings.toml", false},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			changedFile := filepath.Join(config.Global.WorkspaceRoot, testCase.changed)
