@@ -18,19 +18,19 @@ func CheckVisibility(packages []*model.Package) error {
 	packagesByPath := make(map[string]*model.Package, len(packages))
 	visibilities := make(map[label.TargetLabel][]label.TargetPattern)
 	var dependents []model.BuildNode
-	for _, pkg := range packages {
-		packagesByPath[pkg.Path] = pkg
-		for targetLabel, target := range pkg.Targets {
+	for _, loadedPackage := range packages {
+		packagesByPath[loadedPackage.Path] = loadedPackage
+		for targetLabel, target := range loadedPackage.Targets {
 			dependents = append(dependents, target)
 			visibilities[targetLabel] = target.Visibility
 			if target.Visibility == nil {
-				visibilities[targetLabel] = pkg.DefaultVisibility
+				visibilities[targetLabel] = loadedPackage.DefaultVisibility
 			}
 		}
-		for _, alias := range pkg.Aliases {
+		for _, alias := range loadedPackage.Aliases {
 			dependents = append(dependents, alias)
 		}
-		for _, resource := range pkg.Resources {
+		for _, resource := range loadedPackage.Resources {
 			dependents = append(dependents, resource)
 		}
 	}
@@ -81,8 +81,8 @@ type forbiddenDependency struct {
 func forbiddenDependencies(packagesByPath map[string]*model.Package, packagePath string) []forbiddenDependency {
 	var rules []forbiddenDependency
 	for {
-		if pkg := packagesByPath[packagePath]; pkg != nil {
-			for _, pattern := range pkg.ForbiddenDependencies {
+		if loadedPackage := packagesByPath[packagePath]; loadedPackage != nil {
+			for _, pattern := range loadedPackage.ForbiddenDependencies {
 				rules = append(rules, forbiddenDependency{packagePath: packagePath, pattern: pattern})
 			}
 		}
