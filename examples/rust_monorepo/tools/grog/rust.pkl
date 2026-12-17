@@ -18,6 +18,7 @@ class Crate {
   local cargo_dependencies: Listing<String> = new Listing<String> {
     ":_cargo_package"
     ":deps-lock"
+    "//:manifest"
     "//tools/grog:rust"
   }
 
@@ -27,7 +28,7 @@ class Crate {
     new {
       name = "deps-lock"
       command =
-        "cargo tree -p \(self.name) -e normal,build,dev --prefix none --locked | sed -E 's/ \\([^)]*\\)$//' | sort -u > deps.lock"
+        "cargo tree -p \(self.name) -e normal,build,dev --prefix none --locked > deps.tree && sed -E 's/ \\([^)]*\\)$//' deps.tree | sort -u > deps.lock && rm deps.tree"
       inputs {
         "Cargo.toml"
       }

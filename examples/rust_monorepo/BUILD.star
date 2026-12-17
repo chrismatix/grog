@@ -12,3 +12,10 @@ target(
         "Cargo.lock",
     ],
 )
+
+# Cargo actions depend on the root manifest directly: a profile change
+# leaves every deps.lock byte-identical, so the lockfile cutoff would hide it.
+target(
+    name = "manifest",
+    inputs = ["Cargo.toml"],
+)

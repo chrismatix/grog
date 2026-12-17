@@ -13,13 +13,13 @@ def cargo_crate(name, bin = False):
     # instead of //:workspace, so unrelated lockfile churn keeps them cached.
     target(
         name = "deps-lock",
-        command = "cargo tree -p %s -e normal,build,dev --prefix none --locked | sed -E 's/ \\([^)]*\\)$//' | sort -u > deps.lock" % name,
+        command = "cargo tree -p %s -e normal,build,dev --prefix none --locked > deps.tree && sed -E 's/ \\([^)]*\\)$//' deps.tree | sort -u > deps.lock && rm deps.tree" % name,
         inputs = ["Cargo.toml"],
         dependencies = ["//:workspace"],
         outputs = ["deps.lock"],
     )
 
-    cargo_deps = [":_cargo_package", ":deps-lock", "//tools/grog:rust"]
+    cargo_deps = [":_cargo_package", ":deps-lock", "//:manifest", "//tools/grog:rust"]
 
     build = dict(
         name = "build",
