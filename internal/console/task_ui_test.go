@@ -24,6 +24,10 @@ func TestStartTaskUICtrlCCancelsContext(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("context not cancelled after ctrl+c")
 	}
+
+	// Later tests change globals that a still-running program reads while rendering.
+	program.Quit()
+	program.Wait()
 }
 
 func TestStartTaskUIToggleStreamLogs(t *testing.T) {
@@ -48,6 +52,7 @@ func TestStartTaskUIToggleStreamLogs(t *testing.T) {
 	}
 
 	program.Quit()
+	program.Wait()
 }
 
 func TestModelViewShowsStreamLogsCommandBar(t *testing.T) {

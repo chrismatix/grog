@@ -107,10 +107,15 @@ func (twp *TaskWorkerPool[T]) SetOnStateChange(fn func()) {
 }
 
 func (twp *TaskWorkerPool[T]) StartWorkers(ctx context.Context) {
+	// Both read config.Global, so resolve them before spawning: idle workers can outlive the caller,
+	// and tests restore config.Global when they finish.
+	isDebug := config.Global.IsDebug()
+	contextLogger := console.GetLogger(ctx)
+
 	// start workers
 	for i := 0; i < twp.maxWorkers; i++ {
 		workerId := i + 1
-		go twp.worker(ctx, workerId)
+		go twp.worker(ctx, workerId, isDebug, contextLogger)
 	}
 	// schedule shutdown once
 	twp.watcherOnce.Do(func() {
@@ -121,13 +126,11 @@ func (twp *TaskWorkerPool[T]) StartWorkers(ctx context.Context) {
 	})
 }
 
-func (twp *TaskWorkerPool[T]) worker(ctx context.Context, workerId int) {
-	isDebug := config.Global.IsDebug()
-
+func (twp *TaskWorkerPool[T]) worker(ctx context.Context, workerId int, isDebug bool, contextLogger *console.Logger) {
 	for {
 		select {
 		case <-ctx.Done():
-			console.GetLogger(ctx).Debugf("Worker %d context cancelled, exiting", workerId)
+			contextLogger.Debugf("Worker %d context cancelled, exiting", workerId)
 			return
 		case j, ok := <-twp.jobCh:
 			if !ok {

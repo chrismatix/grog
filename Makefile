@@ -13,7 +13,7 @@ UPDATE_ALL_FLAG :=
 endif
 
 unit-test:
-	@gotestsum -- -tags duckdb ./internal/...
+	@gotestsum -- -race -tags duckdb ./internal/...
 
 full-test:
 	@echo "Clearing test infrastructure:"
@@ -26,7 +26,7 @@ full-test:
 test: build-with-coverage
 	@rm -fr coverdata
 	@mkdir -p coverdata/unit coverdata/integration
-	@gotestsum -- -tags duckdb -timeout 360s -cover ./internal/... -test.gocoverdir="$$(pwd)/coverdata/unit"
+	@gotestsum -- -race -tags duckdb -timeout 360s -cover ./internal/... -test.gocoverdir="$$(pwd)/coverdata/unit"
 
 	@echo ""
 	@echo "Running integration tests."
@@ -75,8 +75,9 @@ LD_FLAGS = -ldflags "$(STRIP_FLAGS) \
 build: gen-proto
 	@go build -tags duckdb -o dist/grog $(LD_FLAGS)
 
+# The unit tests run with -race, which forces atomic counters; covdata cannot merge mixed modes.
 build-with-coverage:
-	@go build -tags duckdb -cover -o dist/grog $(LD_FLAGS)
+	@go build -tags duckdb -cover -covermode=atomic -o dist/grog $(LD_FLAGS)
 
 release-pkl:
 	echo $(VERSION)
