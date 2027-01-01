@@ -65,8 +65,12 @@ type TaskWorkerPool[T any] struct {
 
 	closed       atomic.Bool
 	shutdownOnce sync.Once
-	watcherOnce  sync.Once
-	mu           sync.Mutex
+	// done is closed first by Shutdown so blocked senders give up before jobCh is closed.
+	done chan struct{}
+	// sendMu is held for reading while sending on jobCh and for writing while closing it.
+	sendMu      sync.RWMutex
+	watcherOnce sync.Once
+	mu          sync.Mutex
 }
 
 func NewTaskWorkerPool[T any](
@@ -84,6 +88,7 @@ func NewTaskWorkerPool[T any](
 		maxWorkers: maxWorkers,
 		totalTasks: totalTasks,
 		jobCh:      make(chan job[T], maxWorkers),
+		done:       make(chan struct{}),
 		sendMsg:    sendMsg,
 		taskState:  make(console.TaskStateMap),
 	}
@@ -257,36 +262,32 @@ func (twp *TaskWorkerPool[T]) Run(task TaskFunc[T]) (T, error) {
 func (twp *TaskWorkerPool[T]) Shutdown() {
 	twp.shutdownOnce.Do(func() {
 		twp.closed.Store(true)
+		close(twp.done)
+		// Wait for in-flight senders to leave before closing the channel they send on.
+		twp.sendMu.Lock()
+		defer twp.sendMu.Unlock()
 		close(twp.jobCh)
 	})
 }
 
-func (twp *TaskWorkerPool[T]) enqueue(job job[T]) (err error) {
-	twp.activeJobs.Add(1)
+func (twp *TaskWorkerPool[T]) enqueue(job job[T]) error {
+	twp.sendMu.RLock()
+	defer twp.sendMu.RUnlock()
 
-	defer func() {
-		if r := recover(); r != nil {
-			twp.activeJobs.Done() // undo the Add if enqueue fails
-			if twp.closed.Load() {
-				err = fmt.Errorf("worker pool is closed")
-				return
-			}
-			panic(r)
-		}
-	}()
-
-	// enqueue or bail on context cancel
-	select {
-	case twp.jobCh <- job:
-	case <-time.After(time.Second): // backstop so we don't hang if closed
-		if twp.closed.Load() {
-			twp.activeJobs.Done()
-			return fmt.Errorf("worker pool is closed")
-		}
-		twp.jobCh <- job
+	if twp.closed.Load() {
+		return fmt.Errorf("worker pool is closed")
 	}
 
-	return nil
+	twp.activeJobs.Add(1)
+
+	// enqueue or bail out when the pool shuts down
+	select {
+	case twp.jobCh <- job:
+		return nil
+	case <-twp.done:
+		twp.activeJobs.Done()
+		return fmt.Errorf("worker pool is closed")
+	}
 }
 
 // WaitForCompletion blocks until all enqueued jobs have finished.

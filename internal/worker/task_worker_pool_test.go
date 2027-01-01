@@ -39,8 +39,9 @@ func TestSimpleTasks(t *testing.T) {
 	}
 
 	time.Sleep(200 * time.Millisecond)
-	if int(sum) != (total*(total-1))/2 {
-		t.Errorf("sum mismatch: got %d", sum)
+	finalSum := atomic.LoadInt32(&sum)
+	if int(finalSum) != (total*(total-1))/2 {
+		t.Errorf("sum mismatch: got %d", finalSum)
 	}
 }
 
